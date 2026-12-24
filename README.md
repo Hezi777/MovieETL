@@ -4,6 +4,22 @@
   A pipeline that turns raw IMDb data dumps into a clean PostgreSQL schema.
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Python_3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/pandas-150458?style=for-the-badge&logo=pandas&logoColor=white" alt="pandas">
+  <img src="https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white" alt="SQLAlchemy">
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL">
+  <img src="https://img.shields.io/badge/Jupyter-F37626?style=for-the-badge&logo=jupyter&logoColor=white" alt="Jupyter">
+  <img src="https://img.shields.io/github/license/Hezi777/MovieETL?style=for-the-badge" alt="MIT license">
+</p>
+
+<p align="center">
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#tech-stack">Tech stack</a> ·
+  <a href="#schema">Schema</a>
+</p>
+
 IMDb publishes its catalogue as wide TSV files, with `\N` for missing values and genres packed into one column. This notebook extracts the files, cleans them with pandas, and loads two related tables you can query.
 
 ![Entity diagram: movies has many movie_genres](assets/erd_screenshot.png)
@@ -49,6 +65,15 @@ Then:
 1. Download the two files from [IMDb's datasets page](https://developer.imdb.com/non-commercial-datasets/) and unpack them.
 2. Create an empty database, then run `jupyter notebook` and open `ETL file.ipynb`.
 3. Change the two `read_csv` paths and the `create_engine` URL to your own, and run every cell in order.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Language | Python 3.11 or later |
+| Transform | pandas, NumPy |
+| Database | PostgreSQL, SQLAlchemy, psycopg2 |
+| Environment | Jupyter Notebook |
 
 ## Schema
 
