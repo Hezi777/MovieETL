@@ -1,161 +1,77 @@
-<a id="readme-top"></a>
-
-<h1 align="center">
-  <img width="150" alt="IMDb" src="https://cdn.simpleicons.org/imdb/F5C518" />
-  <br />
-  <b>IMDb Movies ETL Pipeline</b>
-</h1>
+<h1 align="center">MovieETL</h1>
 
 <p align="center">
-  An end-to-end ETL pipeline that ingests raw IMDb TSV dumps, cleans and
-  transforms them with Pandas, and loads them into PostgreSQL as two normalized
-  tables.
+  A pipeline that turns raw IMDb data dumps into a clean PostgreSQL schema.
 </p>
 
-<p align="center">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.8%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" />
-  <img alt="pandas" src="https://img.shields.io/badge/pandas-150458?style=for-the-badge&logo=pandas&logoColor=white" />
-  <img alt="SQLAlchemy" src="https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white" />
-  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" />
-  <img alt="Jupyter" src="https://img.shields.io/badge/Jupyter-F37626?style=for-the-badge&logo=jupyter&logoColor=white" />
-  <img alt="License" src="https://img.shields.io/github/license/Hezi777/MovieETL?style=for-the-badge" />
-</p>
+IMDb publishes its catalogue as wide TSV files, with `\N` for missing values and genres packed into one column. This notebook extracts the files, cleans them with pandas, and loads two related tables you can query.
 
-<p align="center">
-  <a href="#about">About</a> &nbsp;|&nbsp;
-  <a href="#etl-workflow">ETL Workflow</a> &nbsp;|&nbsp;
-  <a href="#database-schema">Database Schema</a> &nbsp;|&nbsp;
-  <a href="#tech-stack">Tech Stack</a> &nbsp;|&nbsp;
-  <a href="#prerequisites--setup">Getting Started</a>
-</p>
+![Entity diagram: movies has many movie_genres](assets/erd_screenshot.png)
 
----
+## How it works
 
-## About
+| Step | What happens |
+|---|---|
+| **Extract** | Reads `title.basics.tsv` and `title.ratings.tsv` |
+| **Transform** | Turns `\N` into nulls, fixes types, keeps movies only, and splits genres into rows |
+| **Load** | Creates the tables with SQLAlchemy and bulk-inserts the data |
 
-IMDb publishes its catalogue as gzipped TSV dumps, which are wide, denormalized,
-and use `\N` rather than empty cells for missing values. This pipeline turns
-that into a queryable relational schema.
+Giving each genre its own row means "every drama since 2010" is a join, not a text search:
 
-**The one modelling decision worth knowing:** genres arrive as a comma-separated
-list inside a single column. Rather than storing that string, the transform
-explodes it into a `movie_genres` row per genre, so "every drama released after
-2010" is a join instead of a `LIKE '%Drama%'` scan.
-
----
-
-## Repository Structure
-
-```
-.
-├── ETL file.ipynb        <- Jupyter notebook with the full ETL workflow
-├── requirements.txt      <- Python dependencies
-└── assets/
-    └── erd_screenshot.png
+```sql
+SELECT m.title, m.year, m.average_rating
+FROM movies m
+JOIN movie_genres g ON g.movie_id = m.movie_id
+WHERE g.genre = 'Drama' AND m.year >= 2010
+ORDER BY m.num_votes DESC;
 ```
 
----
+## Getting started
 
-## Prerequisites & Setup
-
-**Prerequisites:** Python 3.8+, PostgreSQL, pip
+You need Python 3.11 or later and a PostgreSQL database.
 
 ```bash
 git clone https://github.com/Hezi777/MovieETL.git
 cd MovieETL
 python -m venv venv
-source venv/bin/activate      # macOS/Linux
-# venv\Scripts\activate       # Windows
-pip install -r requirements.txt
+venv\Scripts\activate
+pip install -r requirements.txt notebook
 ```
 
-In the notebook's first code cell, update the connection URL:
-
-```python
-engine = create_engine(
-    "postgresql://<username>:<password>@<host>:<port>/<database>"
-)
-```
-
----
-
-## ETL Workflow
-
-### 1. Extract
-
-Load IMDb TSV files from [IMDb Datasets](https://www.imdb.com/interfaces/):
-- `title.basics.tsv.gz` - movie metadata
-- `title.ratings.tsv.gz` - user ratings
-
-### 2. Transform
-
-- Clean nulls (`\N` to `None`)
-- Convert types: years to integers, ratings to floats, votes to big integers
-- Filter to `"movie"` entries only
-- Normalize genres: explode the list into separate rows
-
-### 3. Load
-
-- Create tables via SQLAlchemy ORM
-- Bulk-insert `movies` and `movie_genres` DataFrames using `df.to_sql(..., method='multi')`
-
----
-
-## Running
+The requirements were pinned on Windows. On macOS or Linux, activate with `source venv/bin/activate` and install the libraries directly, because the pinned list includes the Windows-only `pywin32`:
 
 ```bash
-jupyter notebook
+pip install pandas SQLAlchemy psycopg2-binary notebook
 ```
 
-Open `ETL file.ipynb` and run all cells top to bottom. Verify in your PostgreSQL client that `movies` and `movie_genres` were populated.
+Then:
 
----
+1. Download the two files from [IMDb's datasets page](https://developer.imdb.com/non-commercial-datasets/) and unpack them.
+2. Create an empty database, then run `jupyter notebook` and open `ETL file.ipynb`.
+3. Change the two `read_csv` paths and the `create_engine` URL to your own, and run every cell in order.
 
-## Database Schema
+## Schema
 
-![ERD](assets/erd_screenshot.png)
-
-**movies**
-
-| Column | Type | Description |
-|---|---|---|
-| `movie_id` | TEXT | IMDb title identifier (tconst) |
-| `title` | TEXT | Primary title |
-| `is_adult` | BOOLEAN | Adult-only flag |
-| `year` | INTEGER | Release year |
-| `runtime_minutes` | INTEGER | Duration in minutes |
-| `average_rating` | FLOAT | IMDb user rating (0-10) |
-| `num_votes` | INT | Number of votes |
-
-**movie_genres**
+**`movies`**
 
 | Column | Type | Description |
 |---|---|---|
-| `id` | SERIAL | Auto-incrementing primary key |
-| `movie_id` | TEXT | Foreign key to `movies.movie_id` |
-| `genre` | TEXT | Single genre per row |
+| `movie_id` | text | IMDb title ID |
+| `title` | text | Primary title |
+| `is_adult` | boolean | Adult-only flag |
+| `year` | integer | Release year |
+| `runtime_minutes` | integer | Length in minutes |
+| `average_rating` | float | IMDb rating, 0 to 10 |
+| `num_votes` | integer | Number of votes |
 
----
+**`movie_genres`**
 
-## Tech Stack
-
-Pinned in `requirements.txt`.
-
-| Layer | Technology |
-|---|---|
-| Language | Python 3.8+ |
-| Transform | pandas, numpy |
-| Database | PostgreSQL via SQLAlchemy + psycopg2-binary |
-| Environment | Jupyter Notebook |
-
----
+| Column | Type | Description |
+|---|---|---|
+| `id` | serial | Primary key |
+| `movie_id` | text | References `movies.movie_id` |
+| `genre` | text | One genre per row |
 
 ## License
 
-MIT - see the [LICENSE](LICENSE) file for details.
-
-> IMDb is a trademark of IMDb.com, Inc. This is an independent learning project
-> and is not affiliated with or endorsed by IMDb. Their datasets are used under
-> the terms published at [imdb.com/interfaces](https://www.imdb.com/interfaces/).
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+[MIT](LICENSE). This is an independent learning project, not affiliated with IMDb. The datasets are covered by IMDb's own terms.
